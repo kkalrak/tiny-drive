@@ -1,10 +1,12 @@
 # Tiny Drive
 
-Windows 탐색기에 WebDAV 또는 Samba(SMB) 공유 폴더를 드라이브로 연결하는 Rust 앱입니다.
+Tiny Drive connects WebDAV folders and SMB shares to Windows File Explorer. The same Windows x64 executable supports a graphical interface and a command line.
 
-## Windows x64 빌드
+**[Download the portable executable](./portable/TinyDrive.exe?raw=true)** · **[Read the English user guide](./portable/README.md)**
 
-Rust와 Cargo가 설치된 환경에서 실행합니다.
+## Build from source
+
+On Windows x64, install Rust and Cargo, then run the following commands in the repository root.
 
 ```powershell
 .\prepare-runtime.ps1
@@ -12,6 +14,6 @@ cargo build --locked --release
 .\target\release\tiny-drive.exe
 ```
 
-빌드 준비 스크립트가 공식 rclone과 WinFsp 설치 파일을 받아 SHA-256을 검증합니다. 결과 EXE에는 두 구성 요소가 포함됩니다. CLI 명령은 `tiny-drive.exe --help`에서 확인할 수 있습니다.
+The preparation script downloads the pinned rclone and WinFsp releases and checks their SHA-256 hashes. Cargo embeds the runtime files in the executable. See [third-party licenses](./vendor).
 
-WinFsp - Windows File System Proxy, Copyright (C) Bill Zissimopoulos. [WinFsp 저장소](https://github.com/winfsp/winfsp)
+WinFsp - Windows File System Proxy, Copyright (C) Bill Zissimopoulos. [WinFsp repository](https://github.com/winfsp/winfsp)
