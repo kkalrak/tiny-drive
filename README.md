@@ -4,6 +4,16 @@ Tiny Drive connects WebDAV folders and SMB shares to Windows File Explorer. The 
 
 **[Download the portable executable](./portable/TinyDrive.exe?raw=true)** · **[Read the English user guide](./portable/README.md)**
 
+## Use the portable version
+
+Download `TinyDrive.exe` from the [portable folder](./portable) and double-click it on Windows x64. You can run it from a local folder or a USB drive. Connection settings and extracted tools stay on each PC under `%LOCALAPPDATA%\TinyDrive`.
+
+1. Select **WebDAV** or **Samba (SMB)**. Enter the full WebDAV URL (for example, `https://nas.example.com/dav/`) or the SMB share path (for example, `\\nas\share`).
+2. Choose a drive letter and a display name. Click **연결 시작** (Start) and enter your credentials. On the first WebDAV connection, Windows may ask you to approve the bundled WinFsp driver installation. SMB uses the built-in Windows client.
+3. Open **This PC** in File Explorer. The drive appears under the letter and name you chose.
+
+Close the Tiny Drive window to keep using the drive during the same Windows sign-in session. Reopen the app and click **정지** (Stop) to disconnect. The app remembers your username and asks for the password on the next new connection.
+
 ## Build from source
 
 On Windows x64, install Rust and Cargo, then run the following commands in the repository root.
