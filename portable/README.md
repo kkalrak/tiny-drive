@@ -13,6 +13,10 @@ Closing the window keeps the drive connected during the current Windows sign-in 
 
 If the letter already belongs to a supported network mount, choose **No** to keep it or **Yes** to replace it after the new credentials are checked. If a forced disconnection warning appears, close open files and let uploads finish first.
 
+Select **Windows 로그인 시 실행** in the main window to launch Tiny Drive when you sign in to Windows. Clearing it removes the shortcut from your Startup folder. If you move the portable executable, enable this option again at its new location.
+
+To reconnect after restarting Windows, select **앱 실행 시 자동 복원** in the login dialog when connecting. Tiny Drive encrypts the connection credentials for the current Windows user on this PC. After reboot, open the app to restore the drive. Clicking **Stop** removes the saved reconnect credentials and disables automatic restoration. If the drive letter is occupied, automatic restoration leaves the other drive in place.
+
 ## Command line
 
 Run these commands from the folder containing the executable. Replace the example address and username with your own.

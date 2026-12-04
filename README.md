@@ -14,6 +14,10 @@ Download `TinyDrive.exe` from the [portable folder](./portable) and double-click
 
 Close the Tiny Drive window to keep using the drive during the same Windows sign-in session. Reopen the app and click **정지** (Stop) to disconnect. The app remembers your username and asks for the password on the next new connection.
 
+Select **Windows 로그인 시 실행** in the main window to launch Tiny Drive when you sign in to Windows. Clearing it removes the shortcut from your Startup folder. If you move the portable executable, enable this option again at its new location.
+
+To reconnect after restarting Windows, select **앱 실행 시 자동 복원** in the login dialog when connecting. Tiny Drive encrypts the connection credentials for the current Windows user on this PC. After reboot, open the app to restore the drive. Clicking **Stop** removes the saved reconnect credentials and disables automatic restoration. If the drive letter is occupied, automatic restoration leaves the other drive in place.
+
 ## Build from source
 
 On Windows x64, install Rust and Cargo, then run the following commands in the repository root.

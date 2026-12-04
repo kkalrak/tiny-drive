@@ -1,21 +1,24 @@
-﻿$ErrorActionPreference='Stop'
+$ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing
 Add-Type -AssemblyName System.Security
-function ProtectControlToken([string]$value){
+function ProtectUserSecret([string]$value){
     $bytes=[Text.Encoding]::Unicode.GetBytes($value)
     $sealed=[Security.Cryptography.ProtectedData]::Protect($bytes,$null,'CurrentUser')
     return [BitConverter]::ToString($sealed).Replace('-','')
 }
-function ReadControlToken([string]$hex){
+function ReadUserSecret([string]$hex){
     $bytes=[byte[]]::new($hex.Length / 2)
     for($i=0;$i -lt $bytes.Length;$i++){
         $bytes[$i]=[Convert]::ToByte($hex.Substring(2*$i,2),16)
     }
     return [Text.Encoding]::Unicode.GetString([Security.Cryptography.ProtectedData]::Unprotect($bytes,$null,'CurrentUser'))
 }
+Add-Type -TypeDefinition $env:TINY_DRIVE_TASKBAR
+[TinyDriveTaskbar]::Initialize()
 [Windows.Forms.Application]::EnableVisualStyles()
 $form=New-Object Windows.Forms.Form
 $form.Text='Tiny Drive'
+$form.Icon=[Drawing.Icon]::ExtractAssociatedIcon($env:TINY_DRIVE_EXE)
 $form.Font=New-Object Drawing.Font('Malgun Gothic',10)
 $form.ClientSize=New-Object Drawing.Size(604,431)
 $form.BackColor=[Drawing.ColorTranslator]::FromHtml('#F8FAF8')
@@ -23,6 +26,7 @@ $form.ForeColor=[Drawing.ColorTranslator]::FromHtml('#193A33')
 $form.FormBorderStyle='FixedDialog'
 $form.MaximizeBox=$false
 $form.StartPosition='CenterScreen'
+$form.Add_HandleCreated({[TinyDriveTaskbar]::Apply($form.Handle,$env:TINY_DRIVE_EXE)})
 function Control($kind,$x,$y,$w,$h,$caption) {
     $c=New-Object "Windows.Forms.$kind"
     $c.SetBounds($x,$y,$w,$h)
@@ -67,6 +71,32 @@ $status.Padding=[Windows.Forms.Padding]::new(14,0,14,0)
 $status.TextAlign='MiddleLeft'
 $status.BackColor=[Drawing.ColorTranslator]::FromHtml('#E6F0E9')
 $status.AutoEllipsis=$true
+$autoStart=Control CheckBox 28 364 260 42 'Windows 로그인 시 실행'
+$startupDir=[Environment]::GetFolderPath([Environment+SpecialFolder]::Startup)
+$startupLink=Join-Path $startupDir 'Tiny Drive.lnk'
+$shortcutShell=New-Object -ComObject WScript.Shell
+$shortcutTag='Tiny Drive - Windows sign-in'
+function OwnStartupLink {
+    if(![IO.File]::Exists($startupLink)){return $false}
+    return $shortcutShell.CreateShortcut($startupLink).Description -ceq $shortcutTag
+}
+$autoStart.Checked=(OwnStartupLink) -and ($shortcutShell.CreateShortcut($startupLink).TargetPath -eq $env:TINY_DRIVE_EXE)
+$autoStart.Add_Click({
+    try{
+        if([IO.File]::Exists($startupLink) -and !(OwnStartupLink)){
+            throw '시작프로그램에 같은 이름의 다른 바로가기가 있습니다.'
+        }
+        if($autoStart.Checked){
+            $null=[IO.Directory]::CreateDirectory($startupDir)
+            $link=$shortcutShell.CreateShortcut($startupLink)
+            $link.TargetPath=$env:TINY_DRIVE_EXE
+            $link.IconLocation=$env:TINY_DRIVE_EXE+',0'
+            $link.WorkingDirectory=[IO.Path]::GetDirectoryName($env:TINY_DRIVE_EXE)
+            $link.Description=$shortcutTag
+            $link.Save()
+        }else{[IO.File]::Delete($startupLink)}
+    }catch{$autoStart.Checked=!$autoStart.Checked;$status.Text=$_.Exception.Message}
+})
 $start=Control Button 315 364 134 42 '연결 시작'
 $stop=Control Button 461 364 115 42 '정지'
 foreach($button in @($start,$stop)){
@@ -91,11 +121,12 @@ function LockFields($locked) {
 $dataDir=Join-Path $env:LOCALAPPDATA 'TinyDrive'
 $null=[IO.Directory]::CreateDirectory($dataDir)
 $stateFile=Join-Path $dataDir 'gui-state.json'
+$script:resumeSecret=$null
 $script:accounts=@{}
 $script:session=$null
 function AccountKey { $proto.Text+'|'+$address.Text.Trim().TrimEnd('/','\') }
 function SaveState {
-    $data=@{protocol=$proto.SelectedIndex;address=$address.Text.Trim();letter=$letter.Text;label=$name.Text;accounts=$script:accounts;session=$script:session}
+    $data=@{protocol=$proto.SelectedIndex;address=$address.Text.Trim();letter=$letter.Text;label=$name.Text;accounts=$script:accounts;session=$script:session;resume=$script:resumeSecret}
     $tmp=$stateFile+'.tmp'
     [IO.File]::WriteAllText($tmp,($data | ConvertTo-Json -Depth 5))
     if([IO.File]::Exists($stateFile)){[IO.File]::Replace($tmp,$stateFile,$stateFile+'.bak');[IO.File]::Delete($stateFile+'.bak')}
@@ -110,20 +141,22 @@ function SmbMapped {
 }
 function Login {
     $dialog=[Windows.Forms.Form]::new()
+    $dialog.Icon=$form.Icon
     $dialog.Text='서버 로그인'
     $dialog.StartPosition='CenterParent'
     $dialog.FormBorderStyle='FixedDialog'
     $dialog.MaximizeBox=$false
     $dialog.MinimizeBox=$false
     $dialog.Font=$form.Font
-    $dialog.ClientSize=[Drawing.Size]::new(380,210)
+    $dialog.ClientSize=[Drawing.Size]::new(440,245)
     $form=$dialog
     $idBox=Field '아이디' 20 14 340 TextBox
     $pwBox=Field '비밀번호' 20 80 340 TextBox
     $pwBox.UseSystemPasswordChar=$true
     $idBox.Text=[string]$script:accounts[(AccountKey)]
-    $ok=Control Button 166 154 94 36 '연결'
-    $cancel=Control Button 266 154 94 36 '취소'
+    $resume=Control CheckBox 20 144 402 30 '앱 실행 시 자동 복원 (이 PC에 로그인 정보 저장)'
+    $ok=Control Button 226 192 94 36 '연결'
+    $cancel=Control Button 326 192 94 36 '취소'
     $ok.DialogResult='OK'
     $cancel.DialogResult='Cancel'
     $dialog.AcceptButton=$ok
@@ -131,7 +164,7 @@ function Login {
     if($idBox.Text){$dialog.ActiveControl=$pwBox}
     try{
         if($dialog.ShowDialog([Windows.Forms.Form]::ActiveForm) -eq 'OK'){
-            return @{id=$idBox.Text;password=$pwBox.Text}
+            return @{id=$idBox.Text;password=$pwBox.Text;resume=$resume.Checked}
         }
     }finally{$pwBox.Clear();$dialog.Dispose()}
 }
@@ -144,14 +177,14 @@ function RestoreState {
     $name.Text=$data.label
     foreach($prop in $data.accounts.psobject.Properties){$script:accounts[$prop.Name]=$prop.Value}
     $s=$data.session
-    if(!$s){$status.Text='정지 상태';return}
+    $script:resumeSecret=$data.resume
     if($s.type -eq 'SMB' -and (SmbMapped)){$script:active='SMB'}
     elseif($s.type -eq 'WebDAV'){
         $process=Get-Process -Id $s.process -ErrorAction SilentlyContinue
         if($process -and $process.ProcessName -eq 'rclone' -and $process.StartTime.ToUniversalTime().Ticks.ToString() -eq $s.ticks){
             $script:child=$process
             $script:port=$s.port
-            $script:headers=@{Authorization=(ReadControlToken $s.control)}
+            $script:headers=@{Authorization=(ReadUserSecret $s.control)}
             $script:active='WebDAV'
         }
     }
@@ -159,6 +192,18 @@ function RestoreState {
         $script:session=$s
         LockFields $true
         $status.Text=if($script:active -eq 'WebDAV'){'드라이브 연결 중…'}else{'연결됨 · '+$letter.Text}
+    }elseif($script:resumeSecret){
+        $status.Text='이전 연결을 복원하는 중…'
+        LockFields $true
+        $form.Add_Shown({
+            try{
+                $profile=(ReadUserSecret $script:resumeSecret) | ConvertFrom-Json
+                if($profile.key -cne (AccountKey) -or $profile.letter -ne $letter.Text){
+                    throw '저장된 연결 설정이 변경되었습니다.'
+                }
+                ConnectDrive @{id=$profile.id;password=$profile.password;resume=$true}
+            }catch{$status.Text=$_.Exception.Message}
+        })
     }else{$status.Text='정지 상태';SaveState}
 }
 function HasWinFsp {
@@ -217,6 +262,7 @@ function StopDrive {
     $script:child=$null
     LockFields $false
     $script:session=$null
+    $script:resumeSecret=$null
     SaveState
     $status.Text='연결이 해제되었습니다.'
 }
@@ -261,13 +307,22 @@ function ReleaseExisting($existing){
     }
     throw '드라이브 문자가 아직 사용 중입니다. 잠시 후 다시 시도하세요.'
 }
-$start.Add_Click({
+function RememberResume($login){
+    $script:resumeSecret=$null
+    if($login.resume){
+        $profile=@{key=(AccountKey);letter=$letter.Text;id=$login.id;password=$login.password}
+        $script:resumeSecret=ProtectUserSecret ($profile | ConvertTo-Json -Compress)
+    }
+}
+function ConnectDrive($login){
+    $automatic=$null -ne $login
     try{
         $target=$address.Text.Trim()
         $label=$name.Text.Trim()
         if(!$label -or $label.IndexOfAny([IO.Path]::GetInvalidFileNameChars()) -ge 0){throw '유효한 드라이브 표시 이름을 입력하세요.'}
         $existing=ExistingDrive
         if($existing){
+            if($automatic){throw '자동 복원할 문자가 이미 사용 중입니다. 다른 연결은 유지했습니다.'}
             $message="$($letter.Text) $($existing.title) 연결을 종료하고 새로 연결할까요?"
             if(!$script:active -and $existing.kind -eq 'WebDAV'){
                 $message+="`n`n이전 버전의 연결 기록이 없어 강제 종료가 필요합니다. 열린 파일을 닫고 업로드가 끝났는지 확인하세요. 전송 중인 변경 사항이 손실될 수 있습니다."
@@ -276,7 +331,7 @@ $start.Add_Click({
         }
         if($proto.SelectedIndex -eq 1){
             if($target -notmatch '^\\\\[^\\/]+\\[^\\/]+'){throw '주소를 \\서버\공유 형식으로 입력하세요.'}
-            $login=Login
+            if(!$automatic){$login=Login}
             if(!$login){return}
             if($existing){
                 $used=[IO.DriveInfo]::GetDrives().Name
@@ -292,6 +347,7 @@ $start.Add_Click({
             $script:active='SMB'
             $script:accounts[(AccountKey)]=$login.id
             $script:session=@{type='SMB'}
+            RememberResume $login
             SaveState
             LockFields $true
             $status.Text='연결됨 · '+$letter.Text
@@ -300,7 +356,7 @@ $start.Add_Click({
         }else{
             $uri=$target -as [uri]
             if(!$uri.IsAbsoluteUri -or $uri.Scheme -notin 'http','https' -or !$uri.Host -or $uri.UserInfo -or $uri.Query -or $uri.Fragment){throw 'WebDAV 폴더의 http 또는 https 주소를 입력하세요.'}
-            $login=Login
+            if(!$automatic){$login=Login}
             if(!$login){return}
             $prepare=[Diagnostics.ProcessStartInfo]::new($env:TINY_DRIVE_EXE,'--prepare-runtime')
             $prepare.UseShellExecute=$false
@@ -360,7 +416,7 @@ $start.Add_Click({
             $psi.EnvironmentVariables['RCLONE_RC_USER']='tiny'
             $psi.EnvironmentVariables['RCLONE_RC_PASS']=$token
             $psi.Arguments='mount :webdav: '+$letter.Text+' --volname "'+$label+'" --vfs-cache-mode writes --rc --rc-addr 127.0.0.1:'+$newPort
-            $protectedControl=ProtectControlToken $newHeaders.Authorization
+            $protectedControl=ProtectUserSecret $newHeaders.Authorization
             ReleaseExisting $existing
             $script:port=$newPort
             $script:headers=$newHeaders
@@ -368,11 +424,13 @@ $start.Add_Click({
             $script:active='WebDAV'
             $script:session=@{type='WebDAV';process=$script:child.Id;ticks=$script:child.StartTime.ToUniversalTime().Ticks.ToString();port=$script:port;control=$protectedControl;account=$login.id}
             LockFields $true
+            RememberResume $login
             SaveState
             $status.Text='드라이브 연결 중…'
         }
     }catch{$status.Text=$_.Exception.Message}
-})
+}
+$start.Add_Click({ConnectDrive $null})
 $stop.Add_Click({try{StopDrive}catch{$status.Text=$_.Exception.Message}})
 $timer=New-Object Windows.Forms.Timer
 $timer.Interval=700
@@ -384,7 +442,7 @@ $timer.Add_Tick({
             $script:child=$null
             $script:session=$null
             SaveState
-            LockFields $false
+            LockFields ([bool]$script:resumeSecret)
         }elseif($status.Text -eq '드라이브 연결 중…' -and [IO.DriveInfo]::GetDrives().Name -contains ($letter.Text+'\')){
             $script:accounts[(AccountKey)]=$script:session.account
             SaveState
@@ -403,3 +461,5 @@ try{
     $timer.Start()
     [void]$form.ShowDialog()
 }finally{$timer.Stop();$mutex.ReleaseMutex();$mutex.Dispose()}
+
+

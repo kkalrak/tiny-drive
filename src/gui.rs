@@ -28,6 +28,7 @@ pub fn launch() -> std::io::Result<std::process::ExitStatus> {
     Command::new(powershell)
         .env("TINY_DRIVE_EXE", executable)
         .env("TINY_DRIVE_FORM", script)
+        .env("TINY_DRIVE_TASKBAR", include_str!("taskbar.cs"))
         .args([
             "-NoProfile",
             "-STA",
@@ -40,3 +41,4 @@ pub fn launch() -> std::io::Result<std::process::ExitStatus> {
         .creation_flags(0x08000000)
         .status()
 }
+

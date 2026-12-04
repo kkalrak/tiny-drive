@@ -9,3 +9,6 @@ rpassword = "7.5.5"
 tempfile = "3.27.0"
 url = "2.5.9"
 
+[build-dependencies]
+winresource = "0.1.34"
+
