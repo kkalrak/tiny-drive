@@ -12,7 +12,7 @@ Download `TinyDrive.exe` from the [portable folder](./portable) and double-click
 2. Choose a drive letter and a display name. Click **연결 시작** (Start) and enter your credentials. On the first WebDAV connection, Windows may ask you to approve the bundled WinFsp driver installation. SMB uses the built-in Windows client.
 3. Open **This PC** in File Explorer. The drive appears under the letter and name you chose.
 
-Close the Tiny Drive window to keep using the drive during the same Windows sign-in session. Reopen the app and click **정지** (Stop) to disconnect. The app remembers your username and asks for the password on the next new connection.
+Click **X** to hide the window in the system tray. Click the Tiny Drive tray icon to reopen it, or right-click and choose **종료** (Exit) to quit the app. The drive stays connected until you click **정지** (Stop) or sign out. Reopen the app and click **정지** (Stop) to disconnect. The app remembers your username and asks for the password on the next new connection.
 
 Select **Windows 로그인 시 실행** in the main window to launch Tiny Drive when you sign in to Windows. Clearing it removes the shortcut from your Startup folder. If you move the portable executable, enable this option again at its new location.
 

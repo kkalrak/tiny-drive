@@ -435,6 +435,7 @@ $stop.Add_Click({try{StopDrive}catch{$status.Text=$_.Exception.Message}})
 $timer=New-Object Windows.Forms.Timer
 $timer.Interval=700
 $timer.Add_Tick({
+    if($showRequest.WaitOne(0)){ShowMainWindow}
     if($script:active -eq 'WebDAV'){
         if($script:child.HasExited){
             $status.Text='마운트가 종료되었습니다. WinFsp 설치와 주소, 계정을 확인하세요. 종료 코드 '+$script:child.ExitCode
@@ -450,16 +451,56 @@ $timer.Add_Tick({
         }
     }
 })
+function ShowMainWindow {
+    $form.Show()
+    if($form.WindowState -eq 'Minimized'){$form.WindowState='Normal'}
+    $activeDialog=[Windows.Forms.Form]::ActiveForm
+    if($activeDialog -and $activeDialog.Modal){$activeDialog.Activate()}else{$form.Activate()}
+}
+$showRequest=[Threading.EventWaitHandle]::new($false,'AutoReset','Local\TinyDrive.ShowWindow')
 $mutex=[Threading.Mutex]::new($false,'Local\TinyDrive.ConnectionManager')
 try{$owns=$mutex.WaitOne(0)}catch [Threading.AbandonedMutexException]{$owns=$true}
-if(!$owns){[void][Windows.Forms.MessageBox]::Show('이미 열려 있는 Tiny Drive 창을 사용하세요.');return}
+if(!$owns){[void]$showRequest.Set();$showRequest.Dispose();$mutex.Dispose();return}
+$tray=[Windows.Forms.NotifyIcon]::new()
+$menu=[Windows.Forms.ContextMenuStrip]::new()
 try{
+    $tray.Icon=$form.Icon
+    $tray.Text='Tiny Drive'
+    $openItem=$menu.Items.Add('열기')
+    $exitItem=$menu.Items.Add('종료')
+    $openItem.Add_Click({ShowMainWindow})
+    $exitItem.Add_Click({$script:exitRequested=$true;$form.Close()})
+    $tray.ContextMenuStrip=$menu
+    $tray.Add_MouseClick({param($sender,$click)
+        if($click.Button -eq 'Left'){ShowMainWindow}
+    })
+    $tray.Visible=$true
     RestoreState
     $form.Add_FormClosing({param($sender,$eventArgs)
-        try{SaveState}catch{$eventArgs.Cancel=$true;$status.Text=$_.Exception.Message}
+        try{SaveState}catch{
+            $status.Text=$_.Exception.Message
+            if($eventArgs.CloseReason -eq 'UserClosing'){
+                $eventArgs.Cancel=$true
+                $script:exitRequested=$false
+                ShowMainWindow
+                return
+            }
+        }
+        if($eventArgs.CloseReason -eq 'UserClosing' -and !$script:exitRequested){
+            $eventArgs.Cancel=$true
+            $form.Hide()
+        }
     })
     $timer.Start()
-    [void]$form.ShowDialog()
-}finally{$timer.Stop();$mutex.ReleaseMutex();$mutex.Dispose()}
+    [Windows.Forms.Application]::Run($form)
+}finally{
+    $timer.Stop()
+    $tray.Visible=$false
+    $tray.Dispose()
+    $menu.Dispose()
+    $showRequest.Dispose()
+    $mutex.ReleaseMutex()
+    $mutex.Dispose()
+}
 
 

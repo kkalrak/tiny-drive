@@ -9,7 +9,7 @@ Download [TinyDrive.exe](./TinyDrive.exe?raw=true) and double-click it. You can 
 3. Click **연결 시작** (Start), enter your credentials, then click **연결** (Connect).
 4. Open **This PC** in File Explorer and select the drive. You can also enter its path, such as `Z:\`, in the address bar.
 
-Closing the window keeps the drive connected during the current Windows sign-in session. Reopen the app to manage it. Click **정지** (Stop) to disconnect. The drive stays stopped when you reopen the app. A new connection remembers the username and prompts for the password again.
+Click **X** to hide the window in the system tray and keep the drive connected. Click the tray icon to reopen the window, or right-click and choose **종료** (Exit) to quit the app. Reopen the app to manage it. Click **정지** (Stop) to disconnect. The drive stays stopped when you reopen the app. A new connection remembers the username and prompts for the password again.
 
 If the letter already belongs to a supported network mount, choose **No** to keep it or **Yes** to replace it after the new credentials are checked. If a forced disconnection warning appears, close open files and let uploads finish first.
 
