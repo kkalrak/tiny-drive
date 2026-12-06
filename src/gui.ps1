@@ -1,4 +1,4 @@
-$ErrorActionPreference='Stop'
+﻿$ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing
 Add-Type -AssemblyName System.Security
 function ProtectUserSecret([string]$value){
@@ -47,17 +47,15 @@ $brand.TextAlign='MiddleLeft'
 $brand.Font=[Drawing.Font]::new('Segoe UI Semibold',23)
 $brand.BackColor=[Drawing.ColorTranslator]::FromHtml('#173D37')
 $brand.ForeColor=[Drawing.Color]::White
-$proto=Field '연결 방식' 28 102 150 ComboBox
-$proto.DropDownStyle='DropDownList'
-$proto.Items.AddRange(@('WebDAV','Samba (SMB)'))
-$proto.SelectedIndex=0
-$address=Field '서버 주소' 196 102 380 TextBox
-$hint=Control Label 196 158 380 22 '예: https://nas.example.com/dav/'
+$brand.Height=45
+$subtitle=Control Label 0 45 604 33 'WebDAV 서버를 탐색기 드라이브로 연결하는 전용 앱입니다.'
+$subtitle.Padding=[Windows.Forms.Padding]::new(30,0,0,0)
+$subtitle.BackColor=$brand.BackColor
+$subtitle.ForeColor=[Drawing.Color]::White
+$address=Field 'WebDAV 서버 주소' 28 102 548 TextBox
+$hint=Control Label 28 158 548 22 '예: https://nas.example.com/dav/'
 $hint.Font=[Drawing.Font]::new('Malgun Gothic',9)
 $hint.ForeColor=[Drawing.ColorTranslator]::FromHtml('#526D64')
-$proto.Add_SelectedIndexChanged({
-    $hint.Text=if($proto.SelectedIndex -eq 1){'예: \\nas\share'}else{'예: https://nas.example.com/dav/'}
-})
 $rule=Control Panel 28 186 548 1 ''
 $rule.BackColor=[Drawing.ColorTranslator]::FromHtml('#D6E1DA')
 $letter=Field '드라이브 문자' 28 208 150 ComboBox
@@ -110,12 +108,10 @@ $stop.FlatAppearance.BorderColor=[Drawing.ColorTranslator]::FromHtml('#BDCCC4')
 $stop.BackColor=[Drawing.Color]::White
 $form.AcceptButton=$start
 $stop.Enabled=$false
-$net=New-Object -ComObject WScript.Network
-$shell=New-Object -ComObject Shell.Application
 $script:active=$null
 $script:child=$null
 function LockFields($locked) {
-    foreach($c in @($proto,$address,$letter,$name,$start)){ $c.Enabled=!$locked }
+    foreach($c in @($address,$letter,$name,$start)){ $c.Enabled=!$locked }
     $stop.Enabled=$locked
 }
 $dataDir=Join-Path $env:LOCALAPPDATA 'TinyDrive'
@@ -124,20 +120,13 @@ $stateFile=Join-Path $dataDir 'gui-state.json'
 $script:resumeSecret=$null
 $script:accounts=@{}
 $script:session=$null
-function AccountKey { $proto.Text+'|'+$address.Text.Trim().TrimEnd('/','\') }
+function AccountKey { 'WebDAV|'+$address.Text.Trim().TrimEnd('/','\') }
 function SaveState {
-    $data=@{protocol=$proto.SelectedIndex;address=$address.Text.Trim();letter=$letter.Text;label=$name.Text;accounts=$script:accounts;session=$script:session;resume=$script:resumeSecret}
+    $data=@{address=$address.Text.Trim();letter=$letter.Text;label=$name.Text;accounts=$script:accounts;session=$script:session;resume=$script:resumeSecret}
     $tmp=$stateFile+'.tmp'
     [IO.File]::WriteAllText($tmp,($data | ConvertTo-Json -Depth 5))
     if([IO.File]::Exists($stateFile)){[IO.File]::Replace($tmp,$stateFile,$stateFile+'.bak');[IO.File]::Delete($stateFile+'.bak')}
     else{[IO.File]::Move($tmp,$stateFile)}
-}
-function SmbMapped {
-    $maps=$net.EnumNetworkDrives()
-    for($i=0;$i -lt $maps.Count();$i+=2){
-        if($maps.Item($i) -eq $letter.Text -and $maps.Item($i+1) -eq $address.Text.Trim()){return $true}
-    }
-    return $false
 }
 function Login {
     $dialog=[Windows.Forms.Form]::new()
@@ -171,15 +160,16 @@ function Login {
 function RestoreState {
     if(!(Test-Path -LiteralPath $stateFile)){return}
     $data=Get-Content -LiteralPath $stateFile -Raw -Encoding UTF8 | ConvertFrom-Json
-    $proto.SelectedIndex=[int]$data.protocol
+    foreach($prop in $data.accounts.psobject.Properties){
+        if($prop.Name.StartsWith('WebDAV|')){$script:accounts[$prop.Name]=$prop.Value}
+    }
+    if($data.protocol -eq 1 -or $data.session.type -eq 'SMB'){return}
     $address.Text=$data.address
     $letter.SelectedItem=$data.letter
     $name.Text=$data.label
-    foreach($prop in $data.accounts.psobject.Properties){$script:accounts[$prop.Name]=$prop.Value}
     $s=$data.session
     $script:resumeSecret=$data.resume
-    if($s.type -eq 'SMB' -and (SmbMapped)){$script:active='SMB'}
-    elseif($s.type -eq 'WebDAV'){
+    if($s.type -eq 'WebDAV'){
         $process=Get-Process -Id $s.process -ErrorAction SilentlyContinue
         if($process -and $process.ProcessName -eq 'rclone' -and $process.StartTime.ToUniversalTime().Ticks.ToString() -eq $s.ticks){
             $script:child=$process
@@ -191,7 +181,7 @@ function RestoreState {
     if($script:active){
         $script:session=$s
         LockFields $true
-        $status.Text=if($script:active -eq 'WebDAV'){'드라이브 연결 중…'}else{'연결됨 · '+$letter.Text}
+        $status.Text='드라이브 연결 중…'
     }elseif($script:resumeSecret){
         $status.Text='이전 연결을 복원하는 중…'
         LockFields $true
@@ -243,14 +233,7 @@ function Rc($method){
     Invoke-RestMethod -Method Post -Uri ("http://127.0.0.1:"+$script:port+'/'+$method) -Headers $script:headers -TimeoutSec 4
 }
 function StopDrive {
-    if($script:active -eq 'SMB'){
-        $maps=$net.EnumNetworkDrives()
-        for($i=0;$i -lt $maps.Count();$i+=2){
-            if($maps.Item($i) -eq $letter.Text -and $maps.Item($i+1) -eq $address.Text.Trim()){
-                $net.RemoveNetworkDrive($letter.Text,$false,$false)
-            }
-        }
-    } elseif($script:child -and !$script:child.HasExited){
+    if($script:child -and !$script:child.HasExited){
         $stats=Rc 'vfs/stats'
         if($stats.diskCache.uploadsInProgress -or $stats.diskCache.uploadsQueued -or $stats.diskCache.erroredFiles){
             throw '업로드 대기 또는 오류가 있습니다. 파일을 닫고 전송 완료 후 다시 시도하세요.'
@@ -269,12 +252,6 @@ function StopDrive {
 function ExistingDrive {
     $drive=[IO.DriveInfo]::GetDrives() | Where-Object Name -eq ($letter.Text+'\') | Select-Object -First 1
     if(!$drive){return}
-    $maps=$net.EnumNetworkDrives()
-    for($i=0;$i -lt $maps.Count();$i+=2){
-        if($maps.Item($i) -eq $letter.Text){
-            return @{kind='SMB';identity=$maps.Item($i+1);title=$maps.Item($i+1)}
-        }
-    }
     if($drive.IsReady -and $drive.DriveFormat -eq 'FUSE-rclone'){
         $expected=Join-Path $env:LOCALAPPDATA 'TinyDrive\runtime'
         $pattern='^"[^"]+"\s+mount\s+:webdav:\s+'+[regex]::Escape($letter.Text)+'\s+'
@@ -295,7 +272,6 @@ function ReleaseExisting($existing){
         throw '기존 연결이 변경되었습니다. 다시 시작하세요.'
     }
     if($script:active){StopDrive}
-    elseif($current.kind -eq 'SMB'){$net.RemoveNetworkDrive($letter.Text,$false,$false)}
     else{
         # Old versions could leave a mount running without saving its control token.
         $current.process.Kill()
@@ -329,105 +305,79 @@ function ConnectDrive($login){
             }
             if([Windows.Forms.MessageBox]::Show($form,$message,'기존 연결 교체','YesNo','Warning','Button2') -ne 'Yes'){return}
         }
-        if($proto.SelectedIndex -eq 1){
-            if($target -notmatch '^\\\\[^\\/]+\\[^\\/]+'){throw '주소를 \\서버\공유 형식으로 입력하세요.'}
-            if(!$automatic){$login=Login}
-            if(!$login){return}
-            if($existing){
-                $used=[IO.DriveInfo]::GetDrives().Name
-                $testDrive=90..68 | ForEach-Object {([string][char]$_)+':'} | Where-Object {$used -notcontains ($_+'\')} | Select-Object -First 1
-                if(!$testDrive){throw '새 연결을 확인할 임시 드라이브 문자가 없습니다.'}
-                if($login.id){$net.MapNetworkDrive($testDrive,$target,$false,$login.id,$login.password)}
-                else{$net.MapNetworkDrive($testDrive,$target,$false)}
-                $net.RemoveNetworkDrive($testDrive,$false,$false)
-                ReleaseExisting $existing
-            }
-            if($login.id){$net.MapNetworkDrive($letter.Text,$target,$false,$login.id,$login.password)}
-            else{$net.MapNetworkDrive($letter.Text,$target,$false)}
-            $script:active='SMB'
-            $script:accounts[(AccountKey)]=$login.id
-            $script:session=@{type='SMB'}
-            RememberResume $login
-            SaveState
-            LockFields $true
-            $status.Text='연결됨 · '+$letter.Text
-            $item=$shell.NameSpace(17).ParseName($letter.Text)
-            $item.Name=$label
-        }else{
-            $uri=$target -as [uri]
-            if(!$uri.IsAbsoluteUri -or $uri.Scheme -notin 'http','https' -or !$uri.Host -or $uri.UserInfo -or $uri.Query -or $uri.Fragment){throw 'WebDAV 폴더의 http 또는 https 주소를 입력하세요.'}
-            if(!$automatic){$login=Login}
-            if(!$login){return}
-            $prepare=[Diagnostics.ProcessStartInfo]::new($env:TINY_DRIVE_EXE,'--prepare-runtime')
-            $prepare.UseShellExecute=$false
-            $prepare.CreateNoWindow=$true
-            $prepare.RedirectStandardOutput=$true
-            $prepare.StandardOutputEncoding=[Text.Encoding]::UTF8
-            $proc=[Diagnostics.Process]::Start($prepare)
-            $env:TINY_DRIVE_RUNTIME=$proc.StandardOutput.ReadToEnd().TrimEnd()
-            $proc.WaitForExit()
-            if($proc.ExitCode){throw '내장 구성 요소를 준비하지 못했습니다.'}
-            $exe=Join-Path $env:TINY_DRIVE_RUNTIME 'rclone.exe'
-            EnsureWinFsp
-            $newPort=FreePort
-            $token=[Guid]::NewGuid().ToString('N')
-            $auth=[Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes('tiny:'+ $token))
-            $newHeaders=@{Authorization='Basic '+$auth}
-            $psi=[Diagnostics.ProcessStartInfo]::new()
-            $psi.FileName=$exe
-            $psi.UseShellExecute=$false
-            $psi.CreateNoWindow=$true
-            $psi.EnvironmentVariables['RCLONE_WEBDAV_URL']=$uri.AbsoluteUri
-            $psi.EnvironmentVariables['RCLONE_WEBDAV_VENDOR']='other'
-            $psi.EnvironmentVariables['RCLONE_WEBDAV_USER']=$login.id
-            if($login.id){
-                $psi.Arguments='obscure -'
-                $psi.RedirectStandardInput=$true
-                $psi.RedirectStandardOutput=$true
-                $ob=[Diagnostics.Process]::Start($psi)
-                $bytes=[Text.Encoding]::UTF8.GetBytes($login.password)
-                $ob.StandardInput.BaseStream.Write($bytes,0,$bytes.Length)
-                $ob.StandardInput.Close()
-                $secret=$ob.StandardOutput.ReadToEnd().TrimEnd()
-                $ob.WaitForExit()
-                if($ob.ExitCode){throw '인증 정보를 준비하지 못했습니다.'}
-                $psi.EnvironmentVariables['RCLONE_WEBDAV_PASS']=$secret
-                $psi.RedirectStandardInput=$false
-                $psi.RedirectStandardOutput=$false
-            }
-            $psi.Arguments='lsf :webdav: --max-depth 1 --retries 1 --timeout 10s --contimeout 5s'
+        $uri=$target -as [uri]
+        if(!$uri.IsAbsoluteUri -or $uri.Scheme -notin 'http','https' -or !$uri.Host -or $uri.UserInfo -or $uri.Query -or $uri.Fragment){throw 'WebDAV 폴더의 http 또는 https 주소를 입력하세요.'}
+        if(!$automatic){$login=Login}
+        if(!$login){return}
+        $prepare=[Diagnostics.ProcessStartInfo]::new($env:TINY_DRIVE_EXE,'--prepare-runtime')
+        $prepare.UseShellExecute=$false
+        $prepare.CreateNoWindow=$true
+        $prepare.RedirectStandardOutput=$true
+        $prepare.StandardOutputEncoding=[Text.Encoding]::UTF8
+        $proc=[Diagnostics.Process]::Start($prepare)
+        $env:TINY_DRIVE_RUNTIME=$proc.StandardOutput.ReadToEnd().TrimEnd()
+        $proc.WaitForExit()
+        if($proc.ExitCode){throw '내장 구성 요소를 준비하지 못했습니다.'}
+        $exe=Join-Path $env:TINY_DRIVE_RUNTIME 'rclone.exe'
+        EnsureWinFsp
+        $newPort=FreePort
+        $token=[Guid]::NewGuid().ToString('N')
+        $auth=[Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes('tiny:'+ $token))
+        $newHeaders=@{Authorization='Basic '+$auth}
+        $psi=[Diagnostics.ProcessStartInfo]::new()
+        $psi.FileName=$exe
+        $psi.UseShellExecute=$false
+        $psi.CreateNoWindow=$true
+        $psi.EnvironmentVariables['RCLONE_WEBDAV_URL']=$uri.AbsoluteUri
+        $psi.EnvironmentVariables['RCLONE_WEBDAV_VENDOR']='other'
+        $psi.EnvironmentVariables['RCLONE_WEBDAV_USER']=$login.id
+        if($login.id){
+            $psi.Arguments='obscure -'
+            $psi.RedirectStandardInput=$true
             $psi.RedirectStandardOutput=$true
-            $psi.RedirectStandardError=$true
-            $probe=[Diagnostics.Process]::Start($psi)
-            $errorText=$probe.StandardError.ReadToEndAsync()
-            $drain=$probe.StandardOutput.BaseStream.CopyToAsync([IO.Stream]::Null)
-            if(!$probe.WaitForExit(20000)){$probe.Kill();throw '서버 응답 시간이 초과되었습니다.'}
-            $drain.GetAwaiter().GetResult() | Out-Null
-            if($probe.ExitCode){
-                $detail=$errorText.GetAwaiter().GetResult()
-                if($detail -match '\b405\b|Method Not Allowed'){throw 'HTTP 405 · 서버가 이 경로에서 WebDAV 폴더 조회를 허용하지 않습니다. WebDAV 주소와 포트를 확인하세요.'}
-                if($detail -match '\b401\b|Unauthorized'){throw 'HTTP 401 · 인증에 실패했습니다. 계정 정보를 확인하세요.'}
-                if($detail -match '\b403\b|Forbidden'){throw 'HTTP 403 · 서버가 이 계정의 폴더 접근을 거부했습니다.'}
-                if($detail -match '\b404\b|Not Found'){throw 'HTTP 404 · WebDAV 폴더 경로를 찾을 수 없습니다.'}
-                throw 'WebDAV 폴더 조회에 실패했습니다. 서버 주소와 연결 상태를 확인하세요.'
-            }
-            $psi.RedirectStandardError=$false
+            $ob=[Diagnostics.Process]::Start($psi)
+            $bytes=[Text.Encoding]::UTF8.GetBytes($login.password)
+            $ob.StandardInput.BaseStream.Write($bytes,0,$bytes.Length)
+            $ob.StandardInput.Close()
+            $secret=$ob.StandardOutput.ReadToEnd().TrimEnd()
+            $ob.WaitForExit()
+            if($ob.ExitCode){throw '인증 정보를 준비하지 못했습니다.'}
+            $psi.EnvironmentVariables['RCLONE_WEBDAV_PASS']=$secret
+            $psi.RedirectStandardInput=$false
             $psi.RedirectStandardOutput=$false
-            $psi.EnvironmentVariables['RCLONE_RC_USER']='tiny'
-            $psi.EnvironmentVariables['RCLONE_RC_PASS']=$token
-            $psi.Arguments='mount :webdav: '+$letter.Text+' --volname "'+$label+'" --vfs-cache-mode writes --rc --rc-addr 127.0.0.1:'+$newPort
-            $protectedControl=ProtectUserSecret $newHeaders.Authorization
-            ReleaseExisting $existing
-            $script:port=$newPort
-            $script:headers=$newHeaders
-            $script:child=[Diagnostics.Process]::Start($psi)
-            $script:active='WebDAV'
-            $script:session=@{type='WebDAV';process=$script:child.Id;ticks=$script:child.StartTime.ToUniversalTime().Ticks.ToString();port=$script:port;control=$protectedControl;account=$login.id}
-            LockFields $true
-            RememberResume $login
-            SaveState
-            $status.Text='드라이브 연결 중…'
         }
+        $psi.Arguments='lsf :webdav: --max-depth 1 --retries 1 --timeout 10s --contimeout 5s'
+        $psi.RedirectStandardOutput=$true
+        $psi.RedirectStandardError=$true
+        $probe=[Diagnostics.Process]::Start($psi)
+        $errorText=$probe.StandardError.ReadToEndAsync()
+        $drain=$probe.StandardOutput.BaseStream.CopyToAsync([IO.Stream]::Null)
+        if(!$probe.WaitForExit(20000)){$probe.Kill();throw '서버 응답 시간이 초과되었습니다.'}
+        $drain.GetAwaiter().GetResult() | Out-Null
+        if($probe.ExitCode){
+            $detail=$errorText.GetAwaiter().GetResult()
+            if($detail -match '\b405\b|Method Not Allowed'){throw 'HTTP 405 · 서버가 이 경로에서 WebDAV 폴더 조회를 허용하지 않습니다. WebDAV 주소와 포트를 확인하세요.'}
+            if($detail -match '\b401\b|Unauthorized'){throw 'HTTP 401 · 인증에 실패했습니다. 계정 정보를 확인하세요.'}
+            if($detail -match '\b403\b|Forbidden'){throw 'HTTP 403 · 서버가 이 계정의 폴더 접근을 거부했습니다.'}
+            if($detail -match '\b404\b|Not Found'){throw 'HTTP 404 · WebDAV 폴더 경로를 찾을 수 없습니다.'}
+            throw 'WebDAV 폴더 조회에 실패했습니다. 서버 주소와 연결 상태를 확인하세요.'
+        }
+        $psi.RedirectStandardError=$false
+        $psi.RedirectStandardOutput=$false
+        $psi.EnvironmentVariables['RCLONE_RC_USER']='tiny'
+        $psi.EnvironmentVariables['RCLONE_RC_PASS']=$token
+        $psi.Arguments='mount :webdav: '+$letter.Text+' --volname "'+$label+'" --vfs-cache-mode writes --rc --rc-addr 127.0.0.1:'+$newPort
+        $protectedControl=ProtectUserSecret $newHeaders.Authorization
+        ReleaseExisting $existing
+        $script:port=$newPort
+        $script:headers=$newHeaders
+        $script:child=[Diagnostics.Process]::Start($psi)
+        $script:active='WebDAV'
+        $script:session=@{type='WebDAV';process=$script:child.Id;ticks=$script:child.StartTime.ToUniversalTime().Ticks.ToString();port=$script:port;control=$protectedControl;account=$login.id}
+        LockFields $true
+        RememberResume $login
+        SaveState
+        $status.Text='드라이브 연결 중…'
     }catch{$status.Text=$_.Exception.Message}
 }
 $start.Add_Click({ConnectDrive $null})

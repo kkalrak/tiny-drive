@@ -1,10 +1,10 @@
 # Tiny Drive for Windows x64
 
-Download [TinyDrive.exe](./TinyDrive.exe?raw=true) and double-click it. You can move the executable to another folder or USB drive. The app extracts its bundled WebDAV tools and saves connection settings under `%LOCALAPPDATA%\TinyDrive` on each PC. The first WebDAV mount requires the bundled WinFsp driver to be installed on that PC. Windows may ask for administrator approval. SMB uses the Windows network client.
+Download [TinyDrive.exe](./TinyDrive.exe?raw=true) and double-click it. You can move the executable to another folder or USB drive. The app extracts its bundled WebDAV tools and saves connection settings under `%LOCALAPPDATA%\TinyDrive` on each PC. The first WebDAV mount requires the bundled WinFsp driver to be installed on that PC. Windows may ask for administrator approval.
 
 ## Connect a drive
 
-1. Choose **연결 방식** (protocol). Select **WebDAV** and enter the full server URL, including its port and folder if required, or select **Samba (SMB)** and enter a UNC share path such as `\\nas\share`.
+1. Enter the full URL in **WebDAV 서버 주소** (WebDAV server address), including the port and folder if required. Example: `https://nas.example.com/dav/`.
 2. Choose **드라이브 문자** (drive letter) and **탐색기 표시 이름** (display name).
 3. Click **연결 시작** (Start), enter your credentials, then click **연결** (Connect).
 4. Open **This PC** in File Explorer and select the drive. You can also enter its path, such as `Z:\`, in the address bar.
@@ -25,10 +25,8 @@ Run these commands from the folder containing the executable. Replace the exampl
 .\TinyDrive.exe --help
 .\TinyDrive.exe list 'https://nas.example.com/dav/' alice
 .\TinyDrive.exe webdav Z: 'https://nas.example.com/dav/' alice
-.\TinyDrive.exe smb Y: '\\nas\share' alice
-.\TinyDrive.exe disconnect Y:
 ```
 
-Press Ctrl+C in the mounting terminal to stop a CLI WebDAV mount. The `disconnect` command is for SMB.
+Press Ctrl+C in the mounting terminal to stop a CLI WebDAV mount.
 
 WinFsp - Windows File System Proxy, Copyright (C) Bill Zissimopoulos. [WinFsp repository](https://github.com/winfsp/winfsp)

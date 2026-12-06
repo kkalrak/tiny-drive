@@ -9,7 +9,7 @@ use std::{
 };
 use url::Url;
 
-const USAGE: &str = "tiny-drive [gui] (open GUI)\ntiny-drive webdav DRIVE URL [USER]\ntiny-drive list URL [USER]\ntiny-drive smb DRIVE \\\\SERVER\\SHARE [USER]\ntiny-drive disconnect DRIVE (SMB only; use Ctrl+C for WebDAV)";
+const USAGE: &str = "tiny-drive [gui] (open GUI)\ntiny-drive webdav DRIVE URL [USER]\ntiny-drive list URL [USER] (Ctrl+C to stop a mount)";
 
 fn drive(value: &str) -> Result<String, Box<dyn Error>> {
     let letter = value.strip_suffix(':').unwrap_or(value);
@@ -94,28 +94,6 @@ fn run() -> Result<ExitCode, Box<dyn Error>> {
             webdav(&args[2], args.get(3), Some(drive(&args[1])?))?
         }
         Some("list") if matches!(args.len(), 2 | 3) => webdav(&args[1], args.get(2), None)?,
-        Some("smb") if matches!(args.len(), 3 | 4) => {
-            let path = &args[2];
-            let mut parts = path
-                .strip_prefix(r"\\")
-                .ok_or("Expected a UNC share path")?
-                .split('\\');
-            if parts.next().unwrap_or("").is_empty() || parts.next().unwrap_or("").is_empty() {
-                return Err("Expected a server and share name".into());
-            }
-            let mut cmd = Command::new("net.exe");
-            cmd.args(["use", &drive(&args[1])?, path]);
-            if let Some(user) = args.get(3) {
-                cmd.args(["*", &format!("/user:{user}")]);
-            }
-            cmd.arg("/persistent:no");
-            cmd
-        }
-        Some("disconnect") if args.len() == 2 => {
-            let mut cmd = Command::new("net.exe");
-            cmd.args(["use", &drive(&args[1])?, "/delete"]);
-            cmd
-        }
         Some("--help") => {
             println!("{USAGE}");
             return Ok(ExitCode::SUCCESS);
