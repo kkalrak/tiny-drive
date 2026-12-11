@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference='Stop'
+$ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing
 Add-Type -AssemblyName System.Security
 function ProtectUserSecret([string]$value){
@@ -13,6 +13,7 @@ function ReadUserSecret([string]$hex){
     }
     return [Text.Encoding]::Unicode.GetString([Security.Cryptography.ProtectedData]::Unprotect($bytes,$null,'CurrentUser'))
 }
+Add-Type -TypeDefinition $env:TINY_DRIVE_RECOVERY -ReferencedAssemblies System.dll,System.Core.dll,System.Web.Extensions.dll
 Add-Type -TypeDefinition $env:TINY_DRIVE_TASKBAR
 [TinyDriveTaskbar]::Initialize()
 [Windows.Forms.Application]::EnableVisualStyles()
@@ -382,10 +383,51 @@ function ConnectDrive($login){
 }
 $start.Add_Click({ConnectDrive $null})
 $stop.Add_Click({try{StopDrive}catch{$status.Text=$_.Exception.Message}})
+function RefreshExplorerViews {
+    $shell=New-Object -ComObject Shell.Application
+    foreach($window in $shell.Windows()){
+        try{
+            $url=$window.LocationURL -as [uri]
+            if($url -and $url.IsFile -and $url.LocalPath.StartsWith($letter.Text+'\',[StringComparison]::OrdinalIgnoreCase)){
+                $window.Refresh()
+            }
+        }catch{continue}
+    }
+}
+function CheckRecovery {
+    $changed=$watch.TakeChange()
+    if(!$script:active -or !$script:child -or $script:child.HasExited){
+        $script:recoverAt=$null
+        $script:refreshJob=$null
+        return
+    }
+    if($status.Text -eq '드라이브 연결 중…'){if($changed){$script:recoverAt=[datetime]::UtcNow.AddSeconds(2)};return}
+    if($changed){$script:recoverAt=[datetime]::UtcNow.AddSeconds(2)}
+    if($script:refreshJob){
+        if(!$script:refreshJob.IsCompleted){return}
+        $job=$script:refreshJob
+        $script:refreshJob=$null
+        if($script:refreshPid -ne $script:child.Id){return}
+        if(!$job.IsFaulted -and $job.Result){
+            $status.Text='연결됨 · '+$letter.Text+'  '+$name.Text
+            RefreshExplorerViews
+        }else{
+            $script:recoverAt=[datetime]::UtcNow.AddSeconds(10)
+            $status.Text='서버 응답 대기 중 · 연결이 돌아오면 다시 확인합니다.'
+        }
+    }
+    if($script:recoverAt -and [datetime]::UtcNow -ge $script:recoverAt){
+        $script:recoverAt=$null
+        $script:refreshPid=$script:child.Id
+        $script:refreshJob=[DriveRecovery]::Refresh($script:port,$script:headers.Authorization)
+        $status.Text='WebDAV 서버 연결 확인 중…'
+    }
+}
 $timer=New-Object Windows.Forms.Timer
 $timer.Interval=700
 $timer.Add_Tick({
     if($showRequest.WaitOne(0)){ShowMainWindow}
+    CheckRecovery
     if($script:active -eq 'WebDAV'){
         if($script:child.HasExited){
             $status.Text='마운트가 종료되었습니다. WinFsp 설치와 주소, 계정을 확인하세요. 종료 코드 '+$script:child.ExitCode
@@ -425,6 +467,7 @@ try{
         if($click.Button -eq 'Left'){ShowMainWindow}
     })
     $tray.Visible=$true
+    $watch=[DriveRecovery]::new()
     RestoreState
     $form.Add_FormClosing({param($sender,$eventArgs)
         try{SaveState}catch{
@@ -445,6 +488,7 @@ try{
     [Windows.Forms.Application]::Run($form)
 }finally{
     $timer.Stop()
+    if($watch){$watch.Dispose()}
     $tray.Visible=$false
     $tray.Dispose()
     $menu.Dispose()
@@ -452,5 +496,6 @@ try{
     $mutex.ReleaseMutex()
     $mutex.Dispose()
 }
+
 
 
