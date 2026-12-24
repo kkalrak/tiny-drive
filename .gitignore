@@ -2,3 +2,4 @@
 /dist/
 /vendor/*.exe
 /vendor/*.msi
+/portable/

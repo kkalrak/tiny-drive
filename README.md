@@ -2,11 +2,11 @@
 
 Tiny Drive connects WebDAV folders to Windows File Explorer. The same Windows x64 executable supports a graphical interface and a command line.
 
-**[Download the portable executable](./portable/TinyDrive.exe?raw=true)** · **[Read the English user guide](./portable/README.md)**
+**[Download the Windows x64 ZIP](https://github.com/kkalrak/tiny-drive/releases/latest/download/TinyDrive-Windows-x64.zip)**
 
 ## Use the portable version
 
-Download `TinyDrive.exe` from the [portable folder](./portable) and double-click it on Windows x64. You can run it from a local folder or a USB drive. Connection settings and extracted tools stay on each PC under `%LOCALAPPDATA%\TinyDrive`.
+Extract the release ZIP and double-click `TinyDrive.exe` on Windows x64. The ZIP also includes the English user guide. You can run it from a local folder or a USB drive. Connection settings and extracted tools stay on each PC under `%LOCALAPPDATA%\TinyDrive`.
 
 1. Enter the full URL in **WebDAV 서버 주소** (WebDAV server address), including the port and folder if required. Example: `https://nas.example.com/dav/`.
 2. Choose a drive letter and a display name. Click **연결 시작** (Start) and enter your credentials. On the first WebDAV connection, Windows may ask you to approve the bundled WinFsp driver installation.
